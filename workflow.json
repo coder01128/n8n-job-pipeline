@@ -1,0 +1,254 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -864,
+        -368
+      ],
+      "id": "3c8f5673-d440-49a1-9f27-8dafa1bb0010",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "sendTo": "mr.bradk@gmail.com",
+        "subject": "=Job Match: {{ $json.title }}",
+        "message": "=Score: {{ $json.score }}/10<br>Verdict: {{ $json.verdict }}\\nReason: {{ $json.reason }}\\nURL: {{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        368,
+        -32
+      ],
+      "id": "d164b86d-278b-4dc9-8c40-708efe75d224",
+      "name": "Send a message",
+      "webhookId": "7ae1377c-7fca-403f-89f2-8a70554eadcd",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "qLVBMrhAtWCFzYll",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/shahidirfan~pnet-job-scraper/run-sync-get-dataset-items?token=YOUR_APIFY_TOKEN",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"keyword\": \"AI automation\",\n  \"location\": \"Gauteng\",\n  \"maxJobs\": 5,\n  \"maxPages\": 2,\n  \"postedWithin\": \"7\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -832,
+        -16
+      ],
+      "id": "745fe665-bbc6-4360-a88c-762def449efe",
+      "name": "Apify Call",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "YOUR_ANTHROPIC_API_KEY"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 300,\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Score this job listing 1-10 for a candidate with this profile: React/Vite, Supabase, Vercel, Claude API, vanilla HTML/JS. Has 5 production AI apps. No Python, no CS degree, remote only. Return ONLY valid JSON: {\\\"score\\\": N, \\\"verdict\\\": \\\"match\\\" or \\\"reject\\\", \\\"reason\\\": \\\"one line\\\", \\\"title\\\": \\\"the job title\\\", \\\"url\\\": \\\"the job url\\\"}\\n\\nJob title: {{ $json.title }}\\nCompany: {{ $json.company }}\\nLocation: {{ $json.location }}\\nDescription: {{ $json.description }}\\nURL: {{ $json.url }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -496,
+        -16
+      ],
+      "id": "fd4db3d8-27ee-4b4f-bab8-682bdc7deca8",
+      "name": "Claude Scoring Output"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => ({\n  json: {\n    title: item.json.title || 'Untitled',\n    company: item.json.company || 'Unknown',\n    location: item.json.location || 'Unknown',\n    description: (item.json.description_text || 'No description').substring(0, 2000),\n    url: item.json.job_url || ''\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        -16
+      ],
+      "id": "07af1ea6-58fc-42c1-b4a3-a3fcfc0505e6",
+      "name": "Normalize Fields"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "5e875f12-5486-49a1-9557-c9ce42893317",
+              "leftValue": "={{ Number(JSON.parse($json.content[0].text.replace(/```json\\n?/g, '').replace(/```/g, '').trim()).score) }}",
+              "rightValue": 5,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -304,
+        -16
+      ],
+      "id": "271e99ad-3e53-4099-9a4b-c32819b11138",
+      "name": "Score ≥ 5 Filter"
+    },
+    {
+      "parameters": {
+        "jsCode": "const matches = $input.all();\nconst digest = matches.map(m => \n  `✅ Score: ${m.json.score}/10 — ${m.json.verdict}\\n   ${m.json.reason}`\n).join('\\n\\n');\n\nconsole.log('=== JOB MATCHES ===\\n' + digest);\n\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        -32
+      ],
+      "id": "b781269d-222e-40dc-8d2e-bd4f44cfe2d0",
+      "name": "Strip JSON Fences"
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = $input.all().map(item => {\n  const raw = item.json.content[0].text\n    .replace(/```json\\n?/g, '')\n    .replace(/```/g, '')\n    .trim();\n  const scoring = JSON.parse(raw);\n\n  return {\n    json: {\n      score: scoring.score,\nverdict: scoring.verdict,\nreason: scoring.reason,\ntitle: scoring.title || '',\nurl: scoring.url || ''\n    }\n  };\n});\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        -32
+      ],
+      "id": "2c743692-e531-4c68-9c1f-55cd89a99210",
+      "name": "Extract Scoring"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Apify Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify Call": {
+      "main": [
+        [
+          {
+            "node": "Normalize Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Scoring Output": {
+      "main": [
+        [
+          {
+            "node": "Score ≥ 5 Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Fields": {
+      "main": [
+        [
+          {
+            "node": "Claude Scoring Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score ≥ 5 Filter": {
+      "main": [
+        [
+          {
+            "node": "Strip JSON Fences",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Strip JSON Fences": {
+      "main": [
+        [
+          {
+            "node": "Extract Scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Scoring": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "c07a98d0-3b77-44f4-8db8-6753e5e901a9",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b58702815dd1f0aacb100a6845ef237b61c0d4845519da3ffe87f61f51077690"
+  },
+  "nodeGroups": [],
+  "id": "cXoXJ5XFZoQmQNCW",
+  "tags": []
+}
